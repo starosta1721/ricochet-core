@@ -29,10 +29,17 @@ export class Renderer {
   private static readonly LOGICAL_HEIGHT = 960;
 
   private static readonly THEME_BUTTONS: readonly ThemeButton[] = [
-    { id: 'CYBER_NEON', label: 'CYBER NEON', x: 16, y: 58, width: 162, height: 26 },
-    { id: 'MINIMAL_GOLD', label: 'MINIMAL GOLD', x: 189, y: 58, width: 162, height: 26 },
-    { id: 'RETRO_ARCADE', label: 'RETRO ARCADE', x: 362, y: 58, width: 162, height: 26 }
+    { id: 'CYBER_NEON', label: 'NEON', x: 16, y: 58, width: 130, height: 26 },
+    { id: 'MINIMAL_GOLD', label: 'GOLD', x: 154, y: 58, width: 130, height: 26 },
+    { id: 'RETRO_ARCADE', label: 'RETRO', x: 292, y: 58, width: 130, height: 26 }
   ];
+
+  private static readonly MUTE_BUTTON: ButtonRect = {
+    x: 432,
+    y: 58,
+    width: 92,
+    height: 26
+  };
 
   private static readonly RESTART_BUTTON: ButtonRect = {
     x: 150,
@@ -117,6 +124,10 @@ export class Renderer {
     return null;
   }
 
+  public hitTestMuteButton(logicalX: number, logicalY: number): boolean {
+    return this.pointInRect(logicalX, logicalY, Renderer.MUTE_BUTTON);
+  }
+
   public hitTestRestartButton(logicalX: number, logicalY: number): boolean {
     return this.pointInRect(logicalX, logicalY, Renderer.RESTART_BUTTON);
   }
@@ -149,6 +160,58 @@ export class Renderer {
     this.ctx.lineTo(x, y + r);
     this.ctx.quadraticCurveTo(x, y, x + r, y);
     this.ctx.closePath();
+  }
+
+  private drawSpeakerIcon(x: number, y: number, enabled: boolean, color: string): void {
+    this.ctx.save();
+    this.ctx.strokeStyle = color;
+    this.ctx.fillStyle = color;
+    this.ctx.lineWidth = 1.6;
+    this.ctx.lineCap = 'round';
+    this.ctx.lineJoin = 'round';
+
+    // Speaker body + cone
+    this.ctx.beginPath();
+    this.ctx.moveTo(x, y - 3);
+    this.ctx.lineTo(x + 3.5, y - 3);
+    this.ctx.lineTo(x + 7.5, y - 6.5);
+    this.ctx.lineTo(x + 7.5, y + 6.5);
+    this.ctx.lineTo(x + 3.5, y + 3);
+    this.ctx.lineTo(x, y + 3);
+    this.ctx.closePath();
+    this.ctx.fill();
+
+    if (enabled) {
+      // Sound wave arcs
+      this.ctx.beginPath();
+      this.ctx.arc(x + 8.5, y, 3.5, -Math.PI / 3, Math.PI / 3);
+      this.ctx.stroke();
+
+      this.ctx.beginPath();
+      this.ctx.arc(x + 8.5, y, 6.5, -Math.PI / 3.2, Math.PI / 3.2);
+      this.ctx.stroke();
+    } else {
+      // Muted X mark
+      this.ctx.beginPath();
+      this.ctx.moveTo(x + 10.5, y - 3.5);
+      this.ctx.lineTo(x + 16, y + 3.5);
+      this.ctx.moveTo(x + 16, y - 3.5);
+      this.ctx.lineTo(x + 10.5, y + 3.5);
+      this.ctx.stroke();
+    }
+
+    this.ctx.restore();
+  }
+
+  public beginWorldShake(offsetX: number, offsetY: number): void {
+    this.ctx.save();
+    if (offsetX !== 0 || offsetY !== 0) {
+      this.ctx.translate(offsetX, offsetY);
+    }
+  }
+
+  public endWorldShake(): void {
+    this.ctx.restore();
   }
 
   public clear(theme: ThemeConfig): void {
@@ -213,7 +276,7 @@ export class Renderer {
     this.ctx.save();
 
     // HUD top panel backdrop
-    this.ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+    this.ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
     this.ctx.fillRect(0, 0, w, topY);
 
     // Top playfield divider line
@@ -289,6 +352,55 @@ export class Renderer {
       this.ctx.textAlign = 'center';
       this.ctx.textBaseline = 'middle';
       this.ctx.fillText(btn.label, btn.x + btn.width / 2, btn.y + btn.height / 2 + 0.5);
+    }
+
+    // Row 2 Right: Sound Mute/Unmute Toggle Button
+    const muteBtn = Renderer.MUTE_BUTTON;
+    this.drawRoundedRect(muteBtn.x, muteBtn.y, muteBtn.width, muteBtn.height, 6);
+    if (state.soundEnabled) {
+      this.ctx.fillStyle = 'rgba(0, 255, 136, 0.14)';
+      this.ctx.fill();
+      this.ctx.strokeStyle = '#00ff88';
+      this.ctx.lineWidth = 1.2;
+      this.ctx.stroke();
+    } else {
+      this.ctx.fillStyle = 'rgba(255, 42, 85, 0.16)';
+      this.ctx.fill();
+      this.ctx.strokeStyle = 'rgba(255, 42, 85, 0.7)';
+      this.ctx.lineWidth = 1.2;
+      this.ctx.stroke();
+    }
+
+    const iconColor = state.soundEnabled ? '#00ff88' : '#ff4d6d';
+    this.drawSpeakerIcon(muteBtn.x + 11, muteBtn.y + muteBtn.height / 2, state.soundEnabled, iconColor);
+
+    this.ctx.fillStyle = iconColor;
+    this.ctx.font = `700 11px ${theme.fontFamily}`;
+    this.ctx.textAlign = 'left';
+    this.ctx.textBaseline = 'middle';
+    this.ctx.fillText(
+      state.soundEnabled ? 'SFX' : 'MUTE',
+      muteBtn.x + 34,
+      muteBtn.y + muteBtn.height / 2 + 0.5
+    );
+
+    // Subtle "[M]" key hint
+    this.ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+    this.ctx.font = `600 9px ${theme.fontFamily}`;
+    this.ctx.textAlign = 'right';
+    this.ctx.fillText('M', muteBtn.x + muteBtn.width - 7, muteBtn.y + muteBtn.height / 2 + 0.5);
+
+    // Live ricochet combo pill during active volley
+    if (state.phase === 'SHOOTING' && state.combo >= 4) {
+      const badgeText = `${state.combo}x COMBO`;
+      this.ctx.font = `800 12px ${theme.fontFamily}`;
+      this.ctx.textAlign = 'left';
+      this.ctx.textBaseline = 'middle';
+      this.ctx.fillStyle = theme.coreColor;
+      this.ctx.shadowColor = theme.coreGlow;
+      this.ctx.shadowBlur = 8;
+      this.ctx.fillText(badgeText, 16, topY + 14);
+      this.ctx.shadowBlur = 0;
     }
 
     // Bottom status bar (below launch floor)
@@ -367,7 +479,6 @@ export class Renderer {
         const ballRadius = 8;
         const maxLength = 420;
 
-        // Calculate distance to side/top walls
         let tWall = maxLength;
         let hitVertical = false;
         let hitTop = false;
@@ -407,7 +518,6 @@ export class Renderer {
         this.ctx.moveTo(x, y);
         this.ctx.lineTo(hitX, hitY);
 
-        // Short reflected preview segment
         const remaining = Math.min(140, maxLength - tWall);
         if (remaining > 10 && (hitVertical || hitTop)) {
           const rDirX = hitVertical ? -dirX : dirX;
@@ -480,18 +590,39 @@ export class Renderer {
       }
 
       const isStrong = block.type === 'strong';
+      const flash = Math.max(0, Math.min(1, block.hitFlash ?? 0));
       const strokeColor = isStrong ? theme.coreColor : block.color || theme.wallColor;
       const glowColor = isStrong ? theme.coreGlow : block.glowColor || theme.wallGlow;
+
+      const cx = block.x + block.width / 2;
+      const cy = block.y + block.height / 2;
+      const scale = 1 + flash * 0.05;
+
+      this.ctx.save();
+      if (flash > 0) {
+        this.ctx.translate(cx, cy);
+        this.ctx.scale(scale, scale);
+        this.ctx.translate(-cx, -cy);
+      }
 
       // Dark translucent body with subtle theme tint
       this.drawRoundedRect(block.x, block.y, block.width, block.height, 8);
       this.ctx.fillStyle = isStrong ? 'rgba(255, 0, 85, 0.22)' : 'rgba(255, 255, 255, 0.07)';
       this.ctx.fill();
 
+      // Hit-flash bright overlay
+      if (flash > 0) {
+        this.ctx.save();
+        this.ctx.globalAlpha = flash * 0.68;
+        this.ctx.fillStyle = '#ffffff';
+        this.ctx.fill();
+        this.ctx.restore();
+      }
+
       // Glowing border
-      this.ctx.strokeStyle = strokeColor;
-      this.ctx.shadowColor = glowColor;
-      this.ctx.shadowBlur = isStrong ? 12 : 7;
+      this.ctx.strokeStyle = flash > 0.35 ? '#ffffff' : strokeColor;
+      this.ctx.shadowColor = flash > 0.35 ? '#ffffff' : glowColor;
+      this.ctx.shadowBlur = (isStrong ? 12 : 7) + flash * 12;
       this.ctx.lineWidth = isStrong ? 2.5 : 2;
       this.ctx.stroke();
       this.ctx.shadowBlur = 0;
@@ -508,16 +639,14 @@ export class Renderer {
 
       // HP number
       if (block.hp > 0) {
-        this.ctx.fillStyle = theme.textColor;
+        this.ctx.fillStyle = flash > 0.55 ? '#070913' : theme.textColor;
         this.ctx.font = `800 ${block.hp >= 100 ? 16 : 19}px ${theme.fontFamily}`;
         this.ctx.textAlign = 'center';
         this.ctx.textBaseline = 'middle';
-        this.ctx.fillText(
-          block.hp.toString(),
-          block.x + block.width / 2,
-          block.y + block.height / 2 + 1
-        );
+        this.ctx.fillText(block.hp.toString(), cx, cy + 1);
       }
+
+      this.ctx.restore();
     }
 
     this.ctx.restore();
@@ -529,9 +658,29 @@ export class Renderer {
     for (const ball of balls) {
       if (!ball.active) continue;
 
-      this.ctx.fillStyle = ball.color || theme.ballColor;
+      const ballColor = ball.color || theme.ballColor;
+
+      // Glowing tapered motion trail
+      const trailLen = ball.trail.length;
+      if (trailLen > 1) {
+        for (let i = 0; i < trailLen; i++) {
+          const pt = ball.trail[i];
+          const ratio = (i + 1) / (trailLen + 1);
+          const radius = Math.max(1.5, ball.radius * ratio * 0.82);
+
+          this.ctx.fillStyle = ballColor;
+          this.ctx.globalAlpha = ratio * ratio * 0.42;
+          this.ctx.beginPath();
+          this.ctx.arc(pt.x, pt.y, radius, 0, Math.PI * 2);
+          this.ctx.fill();
+        }
+        this.ctx.globalAlpha = 1;
+      }
+
+      // Main ball body with glow
+      this.ctx.fillStyle = ballColor;
       this.ctx.shadowColor = theme.ballGlow;
-      this.ctx.shadowBlur = 10;
+      this.ctx.shadowBlur = 11;
       this.ctx.beginPath();
       this.ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
       this.ctx.fill();
@@ -539,7 +688,7 @@ export class Renderer {
 
       // Bright inner core
       this.ctx.fillStyle = '#ffffff';
-      this.ctx.globalAlpha = 0.7;
+      this.ctx.globalAlpha = 0.78;
       this.ctx.beginPath();
       this.ctx.arc(ball.x, ball.y, ball.radius * 0.42, 0, Math.PI * 2);
       this.ctx.fill();
@@ -551,26 +700,67 @@ export class Renderer {
 
   public drawParticles(particles: Particle[]): void {
     this.ctx.save();
+
     for (const p of particles) {
+      const alpha = Math.max(0, Math.min(1, p.alpha));
+      if (alpha <= 0) continue;
+
+      this.ctx.globalAlpha = alpha;
       this.ctx.fillStyle = p.color;
-      this.ctx.globalAlpha = Math.max(0, p.alpha);
-      this.ctx.beginPath();
-      this.ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-      this.ctx.fill();
+      this.ctx.shadowColor = p.color;
+      this.ctx.shadowBlur = p.shape === 'shard' ? 6 : 8;
+
+      if (p.shape === 'shard') {
+        this.ctx.save();
+        this.ctx.translate(p.x, p.y);
+        this.ctx.rotate(p.rotation ?? 0);
+        const w = p.size * 2.1;
+        const h = p.size * 0.95;
+        this.ctx.fillRect(-w / 2, -h / 2, w, h);
+        this.ctx.restore();
+      } else {
+        this.ctx.beginPath();
+        this.ctx.arc(p.x, p.y, Math.max(0.8, p.size * (0.4 + 0.6 * alpha)), 0, Math.PI * 2);
+        this.ctx.fill();
+      }
     }
+
+    this.ctx.shadowBlur = 0;
     this.ctx.restore();
   }
 
   public drawFloatingTexts(texts: FloatingText[], theme: ThemeConfig): void {
     this.ctx.save();
-    this.ctx.font = `800 16px ${theme.fontFamily}`;
     this.ctx.textAlign = 'center';
     this.ctx.textBaseline = 'middle';
+
     for (const ft of texts) {
+      const alpha = Math.max(0, Math.min(1, ft.alpha));
+      if (alpha <= 0) continue;
+
+      const progress = 1 - Math.max(0, ft.life / Math.max(0.01, ft.maxLife));
+      // Snappy pop-in during first 15% of lifetime
+      const popScale = progress < 0.15 ? 0.7 + (progress / 0.15) * 0.4 : 1.1 - progress * 0.12;
+      const fontSize = ft.fontSize ?? 16;
+
+      this.ctx.save();
+      this.ctx.translate(ft.x, ft.y);
+      this.ctx.scale(popScale, popScale);
+      this.ctx.globalAlpha = alpha;
+      this.ctx.font = `800 ${fontSize}px ${theme.fontFamily}`;
+
+      // Subtle dark outline for contrast on any theme
+      this.ctx.strokeStyle = 'rgba(7, 9, 19, 0.85)';
+      this.ctx.lineWidth = 3.5;
+      this.ctx.strokeText(ft.text, 0, 0);
+
       this.ctx.fillStyle = ft.color;
-      this.ctx.globalAlpha = Math.max(0, ft.alpha);
-      this.ctx.fillText(ft.text, ft.x, ft.y);
+      this.ctx.shadowColor = ft.color;
+      this.ctx.shadowBlur = 8;
+      this.ctx.fillText(ft.text, 0, 0);
+      this.ctx.restore();
     }
+
     this.ctx.restore();
   }
 
@@ -583,7 +773,7 @@ export class Renderer {
 
     this.ctx.save();
 
-    // Dim overlay (leave top HUD visible so themes can still be toggled)
+    // Dim overlay (leave top HUD visible so themes & mute can still be toggled)
     this.ctx.fillStyle = 'rgba(5, 7, 15, 0.86)';
     this.ctx.fillRect(0, Physics.TOP_BOUNDARY, w, h - Physics.TOP_BOUNDARY);
 

@@ -1,7 +1,14 @@
 import type { Ball, Block, GameState } from '../types/game';
 
 export interface PhysicsCallbacks {
-  onBlockHit?: (block: Block, destroyed: boolean) => void;
+  onWallBounce?: (x: number, y: number) => void;
+  onBlockHit?: (
+    block: Block,
+    hitX: number,
+    hitY: number,
+    destroyed: boolean,
+    earnedScore: number
+  ) => void;
   onBonusCollected?: (block: Block) => void;
 }
 
@@ -13,6 +20,7 @@ export class Physics {
 
   private static readonly BASE_SUB_STEPS = 4;
   private static readonly MIN_VY = 50;
+  private static readonly MAX_TRAIL_LENGTH = 10;
 
   public static update(
     balls: Ball[],
@@ -39,24 +47,39 @@ export class Physics {
         ball.x += ball.vx * subDelta;
         ball.y += ball.vy * subDelta;
 
-        this.checkWallCollisions(ball);
+        this.checkWallCollisions(ball, callbacks);
         this.checkBlockCollisions(ball, blocks, state, callbacks);
         this.checkBottomBoundary(ball, state);
       }
     }
+
+    // Record smooth trail sample once per frame for each active ball
+    for (const ball of balls) {
+      if (!ball.active) continue;
+      ball.trail.push({ x: ball.x, y: ball.y });
+      if (ball.trail.length > this.MAX_TRAIL_LENGTH) {
+        ball.trail.shift();
+      }
+    }
   }
 
-  private static checkWallCollisions(ball: Ball): void {
+  private static checkWallCollisions(ball: Ball, callbacks?: PhysicsCallbacks): void {
     let bounced = false;
+    let hitX = ball.x;
+    let hitY = ball.y;
 
     // Left & Right walls
     if (ball.x - ball.radius < 0) {
       ball.x = ball.radius;
       ball.vx = Math.abs(ball.vx);
+      hitX = 0;
+      hitY = ball.y;
       bounced = true;
     } else if (ball.x + ball.radius > this.LOGICAL_WIDTH) {
       ball.x = this.LOGICAL_WIDTH - ball.radius;
       ball.vx = -Math.abs(ball.vx);
+      hitX = this.LOGICAL_WIDTH;
+      hitY = ball.y;
       bounced = true;
     }
 
@@ -64,11 +87,14 @@ export class Physics {
     if (ball.y - ball.radius < this.TOP_BOUNDARY) {
       ball.y = this.TOP_BOUNDARY + ball.radius;
       ball.vy = Math.abs(ball.vy);
+      hitX = ball.x;
+      hitY = this.TOP_BOUNDARY;
       bounced = true;
     }
 
     if (bounced) {
       this.preventHorizontalStall(ball);
+      callbacks?.onWallBounce?.(hitX, hitY);
     }
   }
 
@@ -120,19 +146,22 @@ export class Physics {
         this.resolveBlockCollision(ball, block, distanceX, distanceY);
 
         block.hp--;
-        state.score += 10;
+        block.hitFlash = 1;
+        state.combo++;
 
+        let earnedScore = 10;
         const destroyed = block.hp <= 0;
         if (destroyed) {
           blocks.splice(i, 1);
-          state.score += block.value;
+          earnedScore += block.value;
         }
 
+        state.score += earnedScore;
         if (state.score > state.highScore) {
           state.highScore = state.score;
         }
 
-        callbacks?.onBlockHit?.(block, destroyed);
+        callbacks?.onBlockHit?.(block, closestX, closestY, destroyed, earnedScore);
         break;
       }
     }
@@ -179,6 +208,7 @@ export class Physics {
       ball.vx = 0;
       ball.vy = 0;
       ball.y = this.BOTTOM_THRESHOLD - ball.radius;
+      ball.trail.length = 0;
 
       if (state.nextLaunchX === null) {
         state.nextLaunchX = Math.max(

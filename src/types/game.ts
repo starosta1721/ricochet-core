@@ -30,6 +30,7 @@ export interface Ball {
   vy: number;
   radius: number;
   active: boolean;
+  trail: Vector2D[];
   color?: string;
 }
 
@@ -45,6 +46,7 @@ export interface Block {
   maxHp: number;
   type: BlockType;
   value: number;
+  hitFlash?: number;
   color?: string;
   glowColor?: string;
 }
@@ -58,6 +60,10 @@ export interface Particle {
   size: number;
   alpha: number;
   decay: number;
+  shape?: 'circle' | 'shard';
+  rotation?: number;
+  vRot?: number;
+  drag?: number;
 }
 
 export interface FloatingText {
@@ -69,6 +75,8 @@ export interface FloatingText {
   alpha: number;
   vy: number;
   life: number;
+  maxLife: number;
+  fontSize?: number;
 }
 
 export interface ViewportTransform {
@@ -85,6 +93,7 @@ export interface GameState {
   score: number;
   highScore: number;
   round: number;
+  combo: number;
   ballsCount: number;
   ballsReady: number;
   ballsInFlight: number;
